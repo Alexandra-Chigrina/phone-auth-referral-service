@@ -30,7 +30,7 @@ class User(AbstractUser):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="users",
-        verbose_name="Список приглашенных пользователей",
+        verbose_name="Пользователь, предоставивший инвайт-код",
     )
     avatar = models.ImageField(
         upload_to="accounts/avatars", blank=True, null=True, verbose_name="Аватар", help_text="Загрузите аватар"
