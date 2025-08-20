@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from accounts.models import User, LoginCode
+from accounts.models import LoginCode, User
 
 
 @admin.register(User)
@@ -13,10 +13,7 @@ class UserAdmin(admin.ModelAdmin):
 
 @admin.register(LoginCode)
 class LoginCodeAdmin(admin.ModelAdmin):
-    list_display = (
-        "id", "phone", "created_at", "expires_at",
-        "attempt_count", "is_used"
-    )
+    list_display = ("id", "phone", "created_at", "expires_at", "attempt_count", "is_used")
     list_filter = ("is_used", "created_at", "expires_at")
     search_fields = ("phone",)
     readonly_fields = ("created_at", "code_hash", "attempt_count", "is_used")

@@ -1,10 +1,11 @@
 import random
 import string
 
-from django.contrib.auth.hashers import make_password, check_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
+
 from .managers import UserManager
 
 INVITE_ALPHABET = string.ascii_uppercase + string.digits
