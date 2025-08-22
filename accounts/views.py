@@ -1,4 +1,7 @@
+import re
+from django.shortcuts import render, redirect
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.generics import GenericAPIView, RetrieveAPIView, UpdateAPIView
@@ -9,9 +12,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .models import LoginCode
 from .serializers import ActivateInviteCodeSerializer, ProfileSerializer, RequestCodeSerializer, VerifyCodeSerializer
 from .services import generate_otp, send_sms_simulated
+from .throttles import PhoneRateThrottle
 
 User = get_user_model()
 
+PHONE_SAMPLE = re.compile(r"^\+\d{10,15}$")
 
 class RequestCodeView(GenericAPIView):
     """
@@ -20,6 +25,7 @@ class RequestCodeView(GenericAPIView):
 
     serializer_class = RequestCodeSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [PhoneRateThrottle]
 
     def post(self, request, *args, **kwargs):
         ser = self.get_serializer(data=request.data)
@@ -56,6 +62,8 @@ class VerifyCodeView(GenericAPIView):
         phone = serializer.validated_data["phone"]
 
         user, created = User.objects.get_or_create(phone=phone)
+
+        user.ensure_invite_code(save=True)
 
         refresh = RefreshToken.for_user(user)
 
@@ -110,3 +118,107 @@ class ActivateInviteCodeView(UpdateAPIView):
 
     def post(self, request, *args, **kwargs):
         return self.patch(request, *args, **kwargs)
+
+
+def home_view(request):
+    """
+    Домашняя страница демо-интерфейса.
+    Просто перенаправляет на форму запроса кода (auth_request).
+    """
+    return redirect("accounts:auth_request")
+
+
+def auth_request_view(request):
+    """
+    Страница: запрос OTP по телефону.
+    POST: создаёт LoginCode и «отправляет» SMS.
+    """
+    if request.method == "POST":
+        phone = (request.POST.get("phone") or "").strip().replace(" ", "")
+
+        if not PHONE_SAMPLE.match(phone):
+            messages.error(request, "Укажите телефон в формате +79991234567")
+            return redirect("accounts:auth_request")
+
+        code = generate_otp()
+        LoginCode.create_for_phone(phone, code, ttl_seconds=300)
+        send_sms_simulated(phone, code)
+
+        request.session["pending_phone"] = phone
+        messages.success(request, "Код отправлен (симуляция). Проверьте консоль сервера.")
+        return redirect("accounts:auth_verify")
+
+    ctx = {"phone": request.session.get("pending_phone", "")}
+    return render(request, "accounts/auth_request.html", ctx)
+
+
+def auth_verify_view(request):
+    """
+    Страница: авторизация по телефону и ОТР.
+    POST: создаёт пользователя при первом входе, генерирует invite_code и ведёт в профиль.
+    """
+    phone_initial = request.session.get("pending_phone", "")
+
+    if request.method == "POST":
+        phone = (request.POST.get("phone") or "").strip().replace(" ", "")
+        code = (request.POST.get("code") or "").strip()
+
+        login_code = (
+            LoginCode.objects.filter(phone=phone, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+
+        if not login_code or not login_code.verify_code(code):
+            messages.error(request, "Неверный или просроченный код.")
+            return redirect("accounts:auth_verify")
+
+        user, created = User.objects.get_or_create(phone=phone)
+        user.ensure_invite_code(save=True)
+
+        request.session["authed_phone"] = phone
+        messages.success(request, "Успешный вход.")
+        return redirect("accounts:profile_page")
+
+    return render(request, "accounts/auth_verify.html", {"phone": phone_initial})
+
+
+def profile_page(request):
+    """
+    Страница профиля (для демо).
+    Достаёт текущего пользователя из сессии (authed_phone).
+    Позволяет активировать чужой инвайт-код простой POST-формой.
+    """
+    phone = request.session.get("authed_phone")
+    if not phone:
+        messages.info(request, "Сначала авторизуйтесь по телефону.")
+        return redirect("accounts:auth_request")
+
+    user = User.objects.get(phone=phone)
+    user.ensure_invite_code(save=True)
+
+    if request.method == "POST":
+        code = (request.POST.get("code") or "").strip().upper()
+        if user.referred_by:
+            messages.error(request, "Инвайт-код уже активирован.")
+            return redirect("accounts:profile_page")
+        if user.invite_code == code:
+            messages.error(request, "Нельзя активировать свой код.")
+            return redirect("accounts:profile_page")
+        try:
+            inviter = User.objects.get(invite_code=code)
+        except User.DoesNotExist:
+            messages.error(request, "Инвайт-код не найден.")
+            return redirect("accounts:profile_page")
+        user.referred_by = inviter
+        user.save(update_fields=["referred_by"])
+        messages.success(request, "Инвайт активирован.")
+        return redirect("accounts:profile_page")
+
+    referrals = list(user.users.values_list("phone", flat=True))
+    ctx = {
+        "me": user,
+        "activated_invite": user.referred_by.invite_code if user.referred_by else None,
+        "referrals": referrals,
+    }
+    return render(request, "accounts/user_profile.html", ctx)
