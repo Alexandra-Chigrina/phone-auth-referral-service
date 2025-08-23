@@ -12,4 +12,9 @@
         <a class="btn btn-link" href="{% url 'accounts:auth_verify' %}">У меня уже есть код</a>
       </div>
     </form>
+
+    <p class="text-muted mt-3">
+      Код будет отправлен через выбранного SMS-провайдера.
+      {% if debug %}(В режиме DEBUG код также выводится в консоль сервера.){% endif %}
+    </p>
 {% endblock %}

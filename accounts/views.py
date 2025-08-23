@@ -1,8 +1,9 @@
 import re
-from django.shortcuts import render, redirect
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.shortcuts import redirect, render
 from rest_framework import status
 from rest_framework.generics import GenericAPIView, RetrieveAPIView, UpdateAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -11,12 +12,13 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import LoginCode
 from .serializers import ActivateInviteCodeSerializer, ProfileSerializer, RequestCodeSerializer, VerifyCodeSerializer
-from .services import generate_otp, send_sms_simulated
+from .services import generate_otp, send_sms
 from .throttles import PhoneRateThrottle
 
 User = get_user_model()
 
 PHONE_SAMPLE = re.compile(r"^\+\d{10,15}$")
+
 
 class RequestCodeView(GenericAPIView):
     """
@@ -36,11 +38,16 @@ class RequestCodeView(GenericAPIView):
 
         LoginCode.create_for_phone(phone, code, ttl_seconds=300)
 
-        send_sms_simulated(phone, code)
+        text = f"Ваш код: {code}. Никому его не сообщайте."
+        result = send_sms(phone, text)
 
-        payload = {"detail": "Code sent (simulated)"}
+        payload = {"detail": "Code sent"}
         if getattr(settings, "DEBUG", False):
             payload["debug_code"] = code
+            payload["provider"] = result.get("provider")
+
+        if not result.get("ok", True):
+            payload["provider_error"] = result.get("error")
 
         return Response(payload, status=status.HTTP_201_CREATED)
 
@@ -114,7 +121,7 @@ class ActivateInviteCodeView(UpdateAPIView):
         cur_user.referred_by = serializer.validated_data["referred_by"]
         cur_user.save(update_fields=["referred_by"])
 
-        return Response({"detail": "Invite activated"})
+        return Response({"detail": "Invite activated"}, status=status.HTTP_200_OK)
 
     def post(self, request, *args, **kwargs):
         return self.patch(request, *args, **kwargs)
@@ -142,13 +149,21 @@ def auth_request_view(request):
 
         code = generate_otp()
         LoginCode.create_for_phone(phone, code, ttl_seconds=300)
-        send_sms_simulated(phone, code)
+
+        text = f"Ваш код: {code}. Никому его не сообщайте."
+        result = send_sms(phone, text)
 
         request.session["pending_phone"] = phone
-        messages.success(request, "Код отправлен (симуляция). Проверьте консоль сервера.")
+        if result.get("ok", True):
+            messages.success(request, "Код отправлен. Проверьте SMS (или консоль в режиме симуляции).")
+        else:
+            messages.warning(request, f"Код создан, но SMS не отправлено: {result.get('error')}")
         return redirect("accounts:auth_verify")
 
-    ctx = {"phone": request.session.get("pending_phone", "")}
+    ctx = {
+        "phone": request.session.get("pending_phone", ""),
+        "debug": settings.DEBUG,
+    }
     return render(request, "accounts/auth_request.html", ctx)
 
 
@@ -163,11 +178,7 @@ def auth_verify_view(request):
         phone = (request.POST.get("phone") or "").strip().replace(" ", "")
         code = (request.POST.get("code") or "").strip()
 
-        login_code = (
-            LoginCode.objects.filter(phone=phone, is_used=False)
-            .order_by("-created_at")
-            .first()
-        )
+        login_code = LoginCode.objects.filter(phone=phone, is_used=False).order_by("-created_at").first()
 
         if not login_code or not login_code.verify_code(code):
             messages.error(request, "Неверный или просроченный код.")

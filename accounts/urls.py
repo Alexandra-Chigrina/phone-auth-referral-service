@@ -2,8 +2,16 @@ from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts.apps import AccountsConfig
-from accounts.views import ActivateInviteCodeView, ProfileView, RequestCodeView, VerifyCodeView, home_view, \
-    auth_request_view, auth_verify_view, profile_page
+from accounts.views import (
+    ActivateInviteCodeView,
+    ProfileView,
+    RequestCodeView,
+    VerifyCodeView,
+    auth_request_view,
+    auth_verify_view,
+    home_view,
+    profile_page,
+)
 
 app_name = AccountsConfig.name
 
@@ -13,7 +21,6 @@ urlpatterns = [
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("profile/activate-invite-code/", ActivateInviteCodeView.as_view(), name="activate_invite_code"),
-
     path("", home_view, name="home"),
     path("auth/request/", auth_request_view, name="auth_request"),
     path("auth/verify/", auth_verify_view, name="auth_verify"),

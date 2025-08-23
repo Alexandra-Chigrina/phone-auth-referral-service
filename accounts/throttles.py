@@ -6,6 +6,7 @@ class PhoneRateThrottle(SimpleRateThrottle):
     Лимитируем частоту по значению телефонного номера из тела запроса.
     Если телефона нет — по IP.
     """
+
     scope = "otp"
 
     def get_cache_key(self, request, view):
