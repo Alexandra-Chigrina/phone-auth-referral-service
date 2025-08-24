@@ -13,7 +13,7 @@ def generate_otp():
 def send_sms_simulated(phone, code):
     """Имитирует отправку смс с кодом"""
     time.sleep(1.5)
-    print(f"[SMS] to={phone} code={code}")
+    print(f"[SMS] to={phone} code={code}", flush=True)
 
 
 def normalize_phone_for_smsaero(phone: str) -> int:
