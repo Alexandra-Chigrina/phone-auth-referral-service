@@ -1,0 +1,20 @@
+{% extends "accounts/base.html" %}
+{% block content %}
+    <h2>Запросить код</h2>
+    <form method="post" class="row g-3">
+      {% csrf_token %}
+      <div class="col-12">
+        <label class="form-label">Телефон</label>
+        <input name="phone" class="form-control" placeholder="+79991234567" value="{{ phone|default:'' }}" required>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">Отправить код</button>
+        <a class="btn btn-link" href="{% url 'accounts:auth_verify' %}">У меня уже есть код</a>
+      </div>
+    </form>
+
+    <p class="text-muted mt-3">
+      Код будет отправлен через выбранного SMS-провайдера.
+      {% if debug %}(В режиме DEBUG код также выводится в консоль сервера.){% endif %}
+    </p>
+{% endblock %}

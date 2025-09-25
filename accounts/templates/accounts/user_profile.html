@@ -1,0 +1,47 @@
+{% extends "accounts/base.html" %}
+{% block content %}
+<h2>Профиль</h2>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <p><strong>Телефон:</strong> {{ me.phone }}</p>
+    <p><strong>Мой инвайт-код:</strong> <code>{{ me.invite_code }}</code></p>
+    <p><strong>Активированный чужой код:</strong>
+      {% if activated_invite %}<code>{{ activated_invite }}</code>{% else %}—{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h5 class="card-title">Активировать чужой инвайт-код</h5>
+    <form method="post" class="row g-2">
+      {% csrf_token %}
+      <div class="col-8">
+        <input name="code" class="form-control" maxlength="6" placeholder="A1B2C3" {% if me.referred_by %}disabled{% endif %}>
+      </div>
+      <div class="col-4">
+        <button class="btn btn-primary w-100" {% if me.referred_by %}disabled{% endif %}>Активировать</button>
+      </div>
+    </form>
+    {% if me.referred_by %}
+      <p class="text-success mt-2">Код активирован. Пригласивший: {{ me.referred_by.phone }}</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <h5 class="card-title">Мои рефералы</h5>
+    {% if referrals %}
+      <ul class="mb-0">
+        {% for p in referrals %}
+          <li>{{ p }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="mb-0 text-muted">Пока никто не использовал ваш инвайт-код.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
